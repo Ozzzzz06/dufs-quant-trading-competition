@@ -8,6 +8,13 @@ import pandas as pd
 
 TICKS = 1500
 
+WRAP = (
+    "import sys, runpy; import plotly.basedatatypes as b; "
+    "b.BaseFigure.show = lambda *a, **k: None; "
+    "sys.argv = ['main.py', '--round', sys.argv[1], '--algo', sys.argv[2]]; "
+    "runpy.run_path('main.py', run_name='__main__')"
+)
+
 
 def bvol(rng, hi, scale):
     return max(1, int(rng.integers(1, hi) * scale))
@@ -58,12 +65,16 @@ def run(algo, mkt, bots, tmp, tag):
     mkt.to_csv(path, index=False)
     bots.to_csv(path[:-4] + '_bots.csv', index=False)
     env = {**os.environ, 'MPLBACKEND': 'Agg'}
-    out = subprocess.run([sys.executable, 'main.py', '--round', path, '--algo', algo],
-                         capture_output=True, text=True, env=env, timeout=300)
+    try:
+        out = subprocess.run([sys.executable, '-c', WRAP, path, algo],
+                             capture_output=True, text=True, env=env, timeout=120)
+    except subprocess.TimeoutExpired:
+        print('TIMEOUT', algo, tag, flush=True)
+        return float('nan')
     for line in out.stdout.splitlines():
         if line.startswith('PnL:'):
             return float(line.split(':')[1].replace(',', ''))
-    print('RUN FAILED', algo, tag, out.stderr[-400:])
+    print('RUN FAILED', algo, tag, out.stderr[-400:], flush=True)
     return float('nan')
 
 
